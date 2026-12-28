@@ -17,7 +17,7 @@ const HARMONIC: Record<number, number> = { 12: 12, 7: 19, 5: 24 }
 export const sounding = (n: { s: number; f: number }, e: Pick<Ev, 'harm'>) => (e.harm ? midiAt(n.s, 0) + HARMONIC[n.f] : midiAt(n.s, n.f))
 
 /**
- * Compact tab: `string.fret`, stacks joined with +, `@Em` for a strummed chord, `x` for a muted strum, `r` for a rest.
+ * Compact tab: `string.fret` (add `f3` for a finger), stacks joined with +, `@Em` for a strummed chord, `x` for a muted strum, `r` for a rest.
  * `:8` sets the note value (sticks until changed), `.` dots it, `t` makes a triplet. `{h,f3}` adds techniques. `%` repeats a bar.
  * `pos` is the fret under the first finger, used to work out fingerings that are not written.
  */
@@ -60,11 +60,11 @@ export const parseTab = (src: string, meter: [number, number] = [4, 4], pos = 1)
         e.notes = v.frets.flatMap((f, i) => (f === null ? [] : [{ s: i + 1, f, finger: v.fingers[i] || undefined }]))
       } else if (m[1] !== 'r') {
         e.notes = m[1].split('+').map((p) => {
-          const q = /^([1-6])\.(\d+|x)$/.exec(p)
+          const q = /^([1-6])\.(\d+|x)(?:f([1-4]))?$/.exec(p)
           if (!q) throw new Error(`Bad note ${p}`)
           if (q[2] === 'x') return { s: +q[1], f: 0, dead: true }
           const f = +q[2]
-          return { s: +q[1], f, finger: f === 0 || e.harm ? undefined : finger ? +finger[1] : Math.min(4, Math.max(1, f - pos + 1)) }
+          return { s: +q[1], f, finger: f === 0 || e.harm ? undefined : q[3] ? +q[3] : finger ? +finger[1] : Math.min(4, Math.max(1, f - pos + 1)) }
         })
       }
       // Default picking: down on the beat, up between beats, unless the fretting hand makes the note.

@@ -8,7 +8,7 @@ export interface Voice { midi: number; when: number; dur: number; vel?: number; 
 let ctx: AudioContext | null = null
 let buses: Record<Bus, GainNode>
 let master: GainNode
-let amps: Record<Tone, GainNode>
+let amps: Record<Tone | 'backingDrive', GainNode>
 let pads: GainNode
 const buffers = new Map<string, AudioBuffer>()
 const live = new Set<{ src: AudioScheduledSourceNode; gain: GainNode; group?: object }>()
@@ -36,15 +36,15 @@ const setup = () => {
   const verb = c.createConvolver(); verb.buffer = ir
   const wet = c.createGain(); wet.gain.value = 0.16
   chain(verb, wet, buses.guitar)
-  const amp = (nodes: AudioNode[]) => { const g = c.createGain(); const out = chain(g, ...nodes) as GainNode; const last = nodes.at(-1)!; last.connect(buses.guitar); last.connect(verb); return out }
-  const shape = c.createWaveShaper(); shape.curve = curve(6); shape.oversample = '4x'
-  const post = c.createGain(); post.gain.value = 0.34
+  const amp = (nodes: AudioNode[], to = buses.guitar) => { const g = c.createGain(); chain(g, ...nodes); const last = nodes.at(-1)!; last.connect(to); if (to === buses.guitar) last.connect(verb); return g }
+  const drive = () => { const shape = c.createWaveShaper(); shape.curve = curve(6); shape.oversample = '4x'; const post = c.createGain(); post.gain.value = 0.34; return [filter(c, 'highpass', 110), filter(c, 'peaking', 750, 0.7, 5), shape, filter(c, 'highpass', 90), filter(c, 'peaking', 2600, 1, 3), filter(c, 'lowpass', 4200, 0.9), post] }
   const warm = c.createWaveShaper(); warm.curve = curve(0.9); warm.oversample = '2x'
   amps = {
     clean: amp([filter(c, 'highpass', 70), filter(c, 'peaking', 420, 0.8, -3), filter(c, 'peaking', 2300, 0.9, 4), warm, filter(c, 'lowpass', 5200)]),
-    drive: amp([filter(c, 'highpass', 110), filter(c, 'peaking', 750, 0.7, 5), shape, filter(c, 'highpass', 90), filter(c, 'peaking', 2600, 1, 3), filter(c, 'lowpass', 4200, 0.9), post]),
+    drive: amp(drive()),
+    backingDrive: amp(drive(), buses.backing),
   }
-  amps.drive.gain.value = 3.2
+  amps.drive.gain.value = 3.2; amps.backingDrive.gain.value = 1.8
   pads = c.createGain(); pads.gain.value = 0.5
   chain(pads, filter(c, 'lowpass', 1500), buses.backing)
   applyLevels()
@@ -113,7 +113,7 @@ export const note = (v: Voice) => {
   g.gain.setValueAtTime(v.soft ? 0.7 : 1, Math.max(t + 0.013, end - 0.02))
   g.gain.setTargetAtTime(0, end, 0.035)
   src.connect(g)
-  g.connect(bus === 'backing' ? buses.backing : amps[tone])
+  g.connect(bus !== 'backing' ? amps[tone] : tone === 'drive' ? amps.backingDrive : buses.backing)
   src.start(t)
   src.stop(end + 0.3)
   track(src, g, group)
