@@ -11,7 +11,7 @@ import { Transport } from '../lib/transport'
 import { setSettings, useStore } from '../store'
 import { Fretboard, type Mark } from './Fretboard'
 import { CURSOR, TabView, layout } from './TabView'
-import { Range, Seg, Tempo, Term, useFrame, useKeys, useWidth } from './ui'
+import { Range, Seg, Tempo, Term, plural, useFrame, useKeys, useWidth } from './ui'
 import type { Run } from './Rate'
 
 const Staff = lazy(() => import('./Staff'))
@@ -19,7 +19,7 @@ export interface Playable { id: string; title: string; tab: string; meter?: [num
 type Mode = 'listen' | 'tempo' | 'wait'
 interface Note { ok: boolean; ms?: number; text: string }
 
-export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; startBpm?: number; onRun?: (r: Run) => void; big?: boolean; bare?: boolean }) => {
+export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; startBpm?: number; onRun?: (r: Run, ended: boolean) => void; big?: boolean; bare?: boolean }) => {
   const score = useMemo(() => parseTab(p.tab, p.meter, p.pos), [p.tab, p.meter, p.pos])
   const { profile, settings } = useStore()
   const [bpm, setBpmState] = useState(startBpm ?? p.bpm[0])
@@ -48,7 +48,7 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
   const tr = useRef<Transport | null>(null)
   const stopMic = useRef<(() => void) | null>(null)
   const waitAt = useRef(0), pending = useRef<{ t: number; done: boolean } | null>(null)
-  const tally = useRef({ sec: 0, since: 0, dev: [] as number[] })
+  const tally = useRef({ sec: 0, since: null as number | null, dev: [] as number[] })
   const best = useRef<Run | null>(null)
   const live = useRef({ guitar, click, band, mode, loop, looping, from, micOn, goal, bpm })
   live.current = { guitar, click, band, mode, loop, looping, from, micOn, goal, bpm }
@@ -62,15 +62,18 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
   const span = useRef<[number, number]>([0, score.beats])
   const unit = `${({ 1: 'quarter', 2: 'eighth', 3: 'triplet', 4: 'sixteenth' } as Record<number, string>)[Math.round(1 / Math.min(...score.events.filter((e) => e.notes.length).map((e) => Math.min(1, e.dur))))] ?? 'mixed'} notes`
 
-  const finish = (completed: boolean) => {
+  const finish = (completed: boolean, ended = true) => {
     const T = tally.current
-    if (T.since) { T.sec += now() - T.since; T.since = tr.current ? now() : 0 }
+    if (T.since !== null) { T.sec += now() - T.since; T.since = ended ? null : now() } // the audio clock starts at 0
     const graded = Object.values(notesRef.current)
-    const run: Run = graded.length >= 4 && live.current.mode !== 'listen'
+    const kept = best.current
+    const run: Run = ended && live.current.mode === 'tempo' && graded.length < 4 && kept?.acc !== undefined
+      ? { ...kept, sec: T.sec } // stopping early in a pass must not erase the last full one
+      : graded.length >= 4 && live.current.mode !== 'listen'
       ? { sec: T.sec, bpm: live.current.mode === 'tempo' ? live.current.bpm : undefined, unit, acc: graded.filter((n) => n.ok).length / graded.length, n: graded.length, devMs: T.dev.length > 2 ? Math.round(T.dev.reduce((a, b) => a + Math.abs(b), 0) / T.dev.length) : undefined, src: 'mic' }
       : { sec: T.sec, bpm: live.current.bpm, unit, src: 'self' }
     best.current = run
-    if (completed || T.sec > 3) onRun?.(run)
+    if (completed || T.sec > 3) onRun?.(run, ended)
   }
   const notesRef = useRef(notes)
   const grade = (i: number, n: Note) => { notesRef.current = { ...notesRef.current, [i]: n }; setNotes(notesRef.current); setSay(n.text) }
@@ -95,7 +98,7 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
     setErr('')
     try { await wake() } catch (e) { setErr((e as Error).message); return }
     setNotes({}); notesRef.current = {}; setSay(''); setCount(0)
-    tally.current = { sec: 0, since: now(), dev: [] }
+    tally.current = { sec: 0, since: now(), dev: [] }; best.current = null
     span.current = range()
     if (mode !== 'listen') {
       try { stopMic.current = await listen(hear, { deviceId: settings.input || undefined, gate: settings.gate, headphones: settings.headphones, a4: settings.a4 }); setMicOn(true) }
@@ -139,7 +142,7 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
     const box = scroller.current
     if (box && lay.width > box.clientWidth) box.scrollLeft = x - box.clientWidth / 3
   }, on && mode !== 'wait')
-  useEffect(() => { if (on && reps > 0) { setCount(reps); if (mode === 'tempo') { finish(false); notesRef.current = {}; setNotes({}) } } }, [reps]) // eslint-disable-line
+  useEffect(() => { if (on && reps > 0) { setCount(reps); if (mode === 'tempo') { finish(false, false); notesRef.current = {}; tally.current.dev = []; setNotes({}) } } }, [reps]) // eslint-disable-line
 
   const advance = () => {
     const [, b] = span.current, n = nextPlayable(waitAt.current + 1)
@@ -231,7 +234,7 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
     </div>}
     <p className="vh" aria-live="off">{current ? describe(current) : ''}</p>
     <Fretboard marks={board} from={lo} to={hi} compact={!big} label="Notes to play now, with the next one dashed" />
-    <div className="row small dim"><span>Numbers on the board are fingers. Square: play now. Dashed: next.</span>{looping && count > 0 && <span className="mono">{count}{goal ? `/${goal}` : ''} rounds</span>}</div>
+    <div className="row small dim"><span>Numbers on the board are fingers. Square: play now. Dashed: next.</span>{looping && count > 0 && <span className="mono">{plural(count, 'round')}</span>}</div>
     {!bare && <details><summary>Loop, sound and view options</summary><div className="stack">
       <div className="row">{p.sections?.map(([n, a, b]) => <button key={n} type="button" className="chip" aria-pressed={!!loop && loop[0] === a - 1 && loop[1] === b - 1} onClick={() => { const same = loop && loop[0] === a - 1 && loop[1] === b - 1; setLoop(same ? null : [a - 1, b - 1]); if (on) setTimeout(restart) }}>{n} ({a}–{b})</button>)}{loop && <button type="button" className="chip" onClick={() => setLoop(null)}>Whole piece</button>}</div>
       <p className="small dim">Tap a bar to loop it. Hold Shift and tap another to extend.</p>
@@ -242,7 +245,7 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
         <label className="check"><input type="checkbox" checked={countIn} onChange={(e) => setCountIn(e.target.checked)} />Count-in</label>
       </div>
       <div className="half"><Range label="Guitar volume" value={settings.guitar} min={0} max={1} step={0.05} show={`${Math.round(settings.guitar * 100)}%`} onChange={(guitar) => setSettings({ guitar })} /><Range label="Click volume" value={settings.click} min={0} max={1} step={0.05} show={`${Math.round(settings.click * 100)}%`} onChange={(click) => setSettings({ click })} />{slots && <Range label="Band volume" value={settings.backing} min={0} max={1} step={0.05} show={`${Math.round(settings.backing * 100)}%`} onChange={(backing) => setSettings({ backing })} />}
-        <Range label="Stop after" value={goal} min={0} max={20} show={goal ? `${goal} rounds` : 'no limit'} onChange={setGoal} /></div>
+        <Range label="Stop after" value={goal} min={0} max={20} show={goal ? plural(goal, 'round') : 'no limit'} onChange={setGoal} /></div>
       <div className="row"><button type="button" className="chip" onClick={() => setBpm(Math.max(30, Math.round(p.bpm[0] * 0.6)))}>Very slow</button><button type="button" className="chip" onClick={() => setBpm(p.bpm[0])}>Starting tempo</button><button type="button" className="chip" onClick={() => setBpm(p.bpm[1])}>Target ({p.bpm[1]})</button></div>
       <Seg label="Notation" value={view} onChange={setView} options={[['tab', 'Tab'], ['staff', 'Staff'], ['both', 'Both']] as const} />
       <p className="small dim"><Term k="TAB">Tab</Term> key: ⊓ down, V up, <b>h</b> hammer-on, <b>p</b> pull-off, slanted line slide, curved arrow bend (full = two frets, ½ = one), ~ vibrato, × muted, ‹12› harmonic, (5) held over, <Term k="P.M.">P.M.</Term> palm mute, dot under a note: stop it short.</p>

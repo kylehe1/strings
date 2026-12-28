@@ -7,7 +7,7 @@ import { hardChanges } from '../lib/planner'
 import { Transport } from '../lib/transport'
 import { addLog, mark, useStore } from '../store'
 import { ChordBox } from './ChordBox'
-import { Range, Seg, Tempo, day, fail, mmss, useFrame, useKeys } from './ui'
+import { Range, Seg, Tempo, day, fail, mmss, plural, useFrame, useKeys } from './ui'
 
 const group = {}
 export const ChangeTrainer = ({ names, onLogged }: { names: string[]; onLogged?: () => void }) => {
@@ -55,7 +55,7 @@ export const ChangeTrainer = ({ names, onLogged }: { names: string[]; onLogged?:
     <div className="ctl" style={{ justifyContent: 'center' }}>{!on ? <button type="button" className="btn main big" onClick={() => void start()}><Play />Start</button> : <>{mode === 'minute' && <button type="button" className="btn main big" onClick={count} disabled={left > 60}><Check />Count a change</button>}<button type="button" className="btn big" onClick={() => stop()}><Square />Stop</button></>}
       {mode === 'tempo' && <label className="check"><input type="checkbox" checked={hearIt} onChange={(e) => setHear(e.target.checked)} />Hear the chords</label>}</div>
     <p className="small dim" style={{ textAlign: 'center' }}>{mode === 'minute' ? 'Strum once per chord and count each change with Space or the button. Slow and clean beats fast and muted.' : 'Strum on beat 1 and let the chord ring. Move on the last beat, not after it.'}</p>
-    {done && <div className="note fade stack"><h3>{mode === 'minute' ? `${n} changes in a minute${n > pb && past.length ? '. Your best yet' : ''}` : 'How clean was that?'}</h3><Range label="How many rang clearly? Your own judgement; chords are not measured." value={clean} min={0} max={100} step={5} show={`${clean}%`} onChange={setClean} /><button type="button" className="btn main" style={{ width: 'fit-content' }} onClick={save}>Save result</button></div>}
+    {done && <div className="note fade stack"><h3>{mode === 'minute' ? `${plural(n, 'change')} in a minute${n > pb && past.length ? '. Your best yet' : ''}` : 'How clean was that?'}</h3><Range label="How many rang clearly? Your own judgement; chords are not measured." value={clean} min={0} max={100} step={5} show={`${clean}%`} onChange={setClean} /><button type="button" className="btn main" style={{ width: 'fit-content' }} onClick={save}>Save result</button></div>}
     {past.length > 0 && <p className="small dim">Best: <span className="mono">{pb}</span> a minute. Recent: {past.slice(-4).reverse().map((l) => `${l.perMin} (${Math.round((l.acc ?? 0) * 100)}% clean, ${day(l.t)})`).join(' · ')}</p>}
     {slow.length > 0 && <p className="small dim">Work on next: {slow.map((h) => `${h.pair.replaceAll('>', ' to ')} (${h.perMin})`).join(', ')}.</p>}
   </div>

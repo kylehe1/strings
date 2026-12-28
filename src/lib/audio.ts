@@ -27,7 +27,9 @@ const setup = () => {
   master = c.createGain()
   const limit = c.createDynamicsCompressor()
   limit.threshold.value = -8; limit.ratio.value = 12; limit.attack.value = 0.003; limit.release.value = 0.15
-  chain(master, limit, c.destination)
+  // The browser's compressor adds make-up gain, which pushed a full band past 0 dBFS.
+  const trim = c.createGain(); trim.gain.value = 0.62
+  chain(master, limit, trim, c.destination)
   const bus = () => { const g = c.createGain(); g.connect(master); return g }
   buses = { guitar: bus(), click: bus(), backing: bus() }
   // Small-room reverb from decaying noise.

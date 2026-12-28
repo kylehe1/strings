@@ -69,10 +69,10 @@ export const get = useStore.getState
 const dataOf = ({ ready: _r, saveError: _s, loadError: _l, ...d }: Data & UI): Data => d
 
 let timer: ReturnType<typeof setTimeout> | undefined
-let dirty = false
+let dirty = false, saved = 0
 const flush = async () => {
   if (!dirty) return
-  dirty = false
+  dirty = false; saved = Date.now()
   clearTimeout(timer)
   try {
     await (await db()).put('state', dataOf(get()), 'main')
@@ -87,7 +87,8 @@ export const update = (f: (d: Data) => Partial<Data>) => {
   useStore.setState((s) => f(s))
   dirty = true
   clearTimeout(timer)
-  timer = setTimeout(flush, 250)
+  // Save a lone change at once, so leaving the page straight after a click loses nothing; batch bursts such as typing.
+  timer = setTimeout(flush, Date.now() - saved > 250 ? 0 : 250)
 }
 export const saveNow = flush
 

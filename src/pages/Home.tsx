@@ -1,7 +1,7 @@
 import { ArrowRight, AudioLines, BookOpen, Ear, Guitar, Grid3x3, Play, Shuffle, Timer } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { metro } from '../components/metro'
-import { A, Seg, day, mins, mmss } from '../components/ui'
+import { A, Seg, day, mins, mmss, plural } from '../components/ui'
 import { LESSONS, PHASES, SKILLS, titleOf } from '../content/all'
 import { firstPlan } from '../content/first'
 import { INSIGHTS } from '../content/insights'
@@ -40,7 +40,7 @@ export default function Home() {
         {skills.length > 0 && <><h2 style={{ marginTop: '1rem' }}>Taking shape</h2><ul className="list">{skills.map(([k, r]) => <li key={k} className="item" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}><span><strong>{SKILLS[k]}</strong><span className="small dim">{r.why}</span></span><span className={`small ${r.state === 'Needs review' ? 'amber' : ''}`}>{r.state}</span></li>)}</ul></>}
       </section>
       <aside className="stack-l">
-        <section className="stack-s"><h2>This week</h2>{week.length ? <p><span className="readout" style={{ fontSize: '2rem' }}>{mins(week.reduce((a, s) => a + s.sec, 0))}</span><br /><span className="small dim">over {new Set(week.map((s) => new Date(s.t).toDateString())).size} days</span></p> : <p className="dim">Nothing yet. Five minutes is a perfectly good start.</p>}{recent.length > 0 && <ul className="small stack-s">{recent.map((l) => <li key={l.id} className="row end"><span className="grow">{titleOf(l).replaceAll('>', ' to ')}</span><span className="mono dim">{l.perMin !== undefined ? `${l.perMin}/min` : l.acc !== undefined ? `${Math.round(l.acc * 100)}%` : l.bpm ? `${l.bpm}` : mins(l.sec)}</span></li>)}</ul>}</section>
+        <section className="stack-s"><h2>This week</h2>{week.length ? <p><span className="readout" style={{ fontSize: '2rem' }}>{mins(week.reduce((a, s) => a + s.sec, 0))}</span><br /><span className="small dim">on {plural(new Set(week.map((s) => new Date(s.t).toDateString())).size, 'day')}</span></p> : <p className="dim">Nothing yet. Five minutes is a perfectly good start.</p>}{recent.length > 0 && <ul className="small stack-s">{recent.map((l) => <li key={l.id} className="row end"><span className="grow">{titleOf(l).replaceAll('>', ' to ')}</span><span className="mono dim">{l.perMin !== undefined ? `${l.perMin}/min` : l.acc !== undefined ? `${Math.round(l.acc * 100)}%` : l.bpm ? `${l.bpm}` : mins(l.sec)}</span></li>)}</ul>}</section>
         {note && (note.next || note.improved) && <section className="stack-s"><h2>Your last note</h2><p className="note">{note.next || note.improved}<br /><span className="small faint">{day(note.t)}</span></p></section>}
         {tip && <section className="stack-s"><h2>Worth trying today</h2><p className="dim">{tip.text}</p></section>}
       </aside>

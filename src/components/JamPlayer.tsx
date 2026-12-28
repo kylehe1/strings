@@ -9,7 +9,7 @@ import { Transport } from '../lib/transport'
 import { setSettings, useStore } from '../store'
 import type { Run } from './Rate'
 import { Fretboard, type Mark } from './Fretboard'
-import { Field, Range, Select, Tempo, fail, useFrame, useKeys } from './ui'
+import { Field, Range, Select, Tempo, fail, plural, useFrame, useKeys } from './ui'
 
 const PROMPTS = ['Use only two notes for the next eight bars.', 'Play for two bars, then stay silent for two.', 'Start every phrase after beat 1.', 'Repeat your last idea with a different rhythm.', 'Land on the third of each new chord.', 'One note, eight different ways.', 'Sing it first, then play it.', 'End each phrase on the root.', 'Stay on one string.', 'Play as quietly as you can, then grow.', 'Slide into your first note.', 'Leave out the note you use most.']
 const group = {}
@@ -63,7 +63,7 @@ export const JamPlayer = ({ jam, onRun }: { jam: Jam; onRun?: (r: Run) => void }
         <Select label="Style" value={style} onChange={setStyle} options={Object.entries(STYLES).map(([k, s]) => [k, `${s.name} · ${s.feel}`])} />
         <Select label="Time signature" value={meter} onChange={(x) => { stop(); setMeter(x) }} options={[['4/4', '4/4'], ['3/4', '3/4'], ['6/8', '6/8']]} />
         <Select label="Common progressions" value="" onChange={(i) => { if (i !== '') setBars(PROGRESSIONS[+i][1](diatonic(key, mode).map((c) => c.name))) }} options={[['', 'Choose…'], ...PROGRESSIONS.map((p, i) => [String(i), p[0]] as [string, string])]} />
-        <Range label="Stop after" value={rounds} min={0} max={12} show={rounds ? `${rounds} rounds` : 'keep going'} onChange={setRounds} />
+        <Range label="Stop after" value={rounds} min={0} max={12} show={rounds ? plural(rounds, 'round') : 'keep going'} onChange={setRounds} />
       </div>
       <Field label="Chords: one bar between each |. Two chords share a bar."><input value={bars} spellCheck={false} className="mono" onChange={(e) => setBars(e.target.value)} aria-invalid={!!parsed.err} /></Field>{parsed.err && <p className="small bad" role="alert">{parsed.err}. Try names like Am, G, F♯m, D7, Cmaj7 or E5.</p>}
       <div className="half">{PARTS.map((p) => <Range key={p} label={`${p[0].toUpperCase()}${p.slice(1)}`} value={mix[p]} min={0} max={1} step={0.05} show={mix[p] ? `${Math.round(mix[p] * 100)}%` : 'muted'} onChange={(v) => setMix({ ...mix, [p]: v })} />)}</div>

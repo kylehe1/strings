@@ -110,6 +110,7 @@ export const Head = ({ title, children, crumb }: { title: string; children?: Rea
   return <header className="page-head">{crumb && <div className="crumb">{crumb}</div>}<h1>{title}</h1>{typeof children === 'string' ? <p>{children}</p> : children}</header>
 }
 export const mmss = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`
+export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 export const mins = (s: number) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`)
 export const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 export const LEVELS = ['', 'First steps', 'Easy', 'Moderate', 'Challenging', 'Hard']
