@@ -59,7 +59,7 @@ export const TabView = memo(({ score, lay, active, results, loop, onBar, fingers
         return <g key={l.y} transform={`translate(0 ${l.y})`}>
           {[1, 2, 3, 4, 5, 6].map((s) => <g key={s}><line className="ln" x1={a} x2={b} y1={Y(s)} y2={Y(s)} strokeWidth={0.7 + s * 0.1} /><text className="m" x="11" y={Y(s) + 4}>{'eBGDAE'[s - 1]}</text></g>)}
           {l.bars.map((bar) => <g key={bar}><line className="ln" x1={lay.barX[bar]} x2={lay.barX[bar]} y1={Y(1)} y2={Y(6)} strokeWidth="1.3" />
-            <text className="m" x={lay.barX[bar] + 3} y={Y(1) - 27} style={{ textAnchor: 'start', fontSize: 10 }}>{bar + 1}</text>
+            <text className="m" x={lay.barX[bar] - 2} y={Y(1) - 27} style={{ textAnchor: 'end', fontSize: 10 }}>{bar + 1}</text>
             <rect className={`bar${loop && bar >= loop[0] && bar <= loop[1] ? ' sel' : ''}`} x={lay.barX[bar]} width={lay.barW[bar]} y="4" height={ROW - 12} rx="4" {...(onBar && { role: 'button', tabIndex: 0, 'aria-label': `Bar ${bar + 1}: start here. Shift to extend the loop.`, onClick: (e) => onBar(bar, e.shiftKey), onKeyDown: (e) => { if (e.key === 'Enter') onBar(bar, e.shiftKey) } })} /></g>)}
           <line className="ln" x1={b} x2={b} y1={Y(1)} y2={Y(6)} strokeWidth={l === lay.lines.at(-1) ? 4 : 1.3} />
         </g>
