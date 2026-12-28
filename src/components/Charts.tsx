@@ -1,0 +1,23 @@
+import { useState } from 'react'
+import { useWidth } from './ui'
+
+export interface Point { label: string; value: number; note?: string }
+const nice = (m: number) => { if (m <= 0) return 1; const p = 10 ** Math.floor(Math.log10(m)); return [1, 2, 2.5, 5, 10].map((x) => x * p).find((x) => x >= m)! }
+const Data = ({ data, unit }: { data: Point[]; unit: string }) => <details><summary className="small dim">Show as a table</summary><div className="scroll"><table><tbody>{data.map((d, i) => <tr key={i}><th scope="row">{d.label}</th><td className="mono">{Math.round(d.value * 10) / 10} {unit}</td><td className="dim">{d.note}</td></tr>)}</tbody></table></div></details>
+
+/** One measure, one hue. Bars for amounts per period, a line for change over time. */
+export const Chart = ({ data, unit, kind, title, max }: { data: Point[]; unit: string; kind: 'bar' | 'line'; title: string; max?: number }) => {
+  const [ref, w] = useWidth(500), [at, setAt] = useState<number | null>(null)
+  const H = 190, l = 38, b = 26, t = 14, top = max ?? nice(Math.max(...data.map((d) => d.value), 0)), iw = w - l - 8, slot = iw / data.length, y = (v: number) => t + (H - t - b) * (1 - Math.min(1, v / top)), x = (i: number) => l + (kind === 'bar' || data.length === 1 ? slot * (i + 0.5) : (iw - 12) * (i / (data.length - 1)) + 6), bw = Math.min(24, Math.max(2, slot - 2)), every = Math.ceil(data.length / Math.max(2, Math.floor(iw / 58)))
+  const pt = at === null ? null : data[at]
+  const move = (cx: number, el: Element) => { const px = cx - el.getBoundingClientRect().left; setAt(data.reduce((a, _, i) => (Math.abs(x(i) - px) < Math.abs(x(a) - px) ? i : a), 0)) }
+  return <figure className="stack-s" ref={ref}><figcaption><h3>{title}</h3></figcaption><div style={{ position: 'relative' }}>
+    <svg width={w} height={H} role="img" tabIndex={0} aria-label={`${title}. Use left and right arrows to read values.`} onPointerMove={(e) => move(e.clientX, e.currentTarget)} onPointerDown={(e) => move(e.clientX, e.currentTarget)} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); setAt(Math.max(0, Math.min(data.length - 1, (at ?? (d > 0 ? -1 : data.length)) + d))) } }}>
+      {[0, 0.5, 1].map((k) => <g key={k}><line x1={l} x2={w - 8} y1={y(top * k)} y2={y(top * k)} stroke="#353431" /><text x={l - 7} y={y(top * k) + 4} textAnchor="end" fontSize="11" fill="#aaa69c" fontFamily="var(--mono)">{Math.round(top * k * 10) / 10}</text></g>)}
+      {kind === 'bar' ? data.map((d, i) => { const h = H - b - y(d.value); return d.value > 0 && <path key={i} d={`M${x(i) - bw / 2} ${H - b}v${-Math.max(0, h - Math.min(4, h))}q0 ${-Math.min(4, h)} ${Math.min(4, bw / 2)} ${-Math.min(4, h)}h${bw - 2 * Math.min(4, bw / 2)}q${Math.min(4, bw / 2)} 0 ${Math.min(4, bw / 2)} ${Math.min(4, h)}V${H - b}z`} fill="#f5a442" opacity={at === null || at === i ? 1 : 0.5} /> })
+        : <><path d={data.map((d, i) => `${i ? 'L' : 'M'}${x(i)} ${y(d.value)}`).join('')} fill="none" stroke="#f5a442" strokeWidth="2" strokeLinejoin="round" />{data.map((d, i) => (data.length < 25 || i === at || i === data.length - 1) && <circle key={i} cx={x(i)} cy={y(d.value)} r={i === at ? 6 : 4} fill="#f5a442" stroke="#121212" strokeWidth="2" />)}</>}
+      {at !== null && <line x1={x(at)} x2={x(at)} y1={t} y2={H - b} stroke="#858178" strokeDasharray="3 3" />}
+      {data.map((d, i) => i % every === 0 && <text key={i} x={x(i)} y={H - 7} textAnchor={i === 0 && kind === 'line' ? 'start' : 'middle'} fontSize="11" fill="#aaa69c">{d.label}</text>)}
+    </svg>{pt && at !== null && <div className="tip" role="status" style={{ position: 'absolute', pointerEvents: 'none', top: 0, left: Math.max(0, Math.min(w - 170, x(at) - 80)), width: '10.5rem' }}><strong className="mono">{Math.round(pt.value * 10) / 10} {unit}</strong><br /><span className="dim">{pt.label}{pt.note && `, ${pt.note}`}</span></div>}</div><Data data={data} unit={unit} /></figure>
+}
+export const Rows = ({ data, unit, title }: { data: Point[]; unit: string; title: string }) => { const top = Math.max(...data.map((d) => d.value), 1); return <figure className="stack-s"><figcaption><h3>{title}</h3></figcaption>{data.map((d) => <div key={d.label} title={d.note} style={{ display: 'grid', gridTemplateColumns: '9.5rem minmax(0,1fr) auto', gap: '0.7rem', alignItems: 'center' }} className="small"><span>{d.label}</span><span className="bar-meter" style={{ height: 10 }}><i style={{ width: `${(d.value / top) * 100}%` }} /></span><span className="mono dim">{Math.round(d.value)} {unit}</span></div>)}</figure> }

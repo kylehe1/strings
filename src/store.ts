@@ -5,8 +5,8 @@ import type { Plan } from './lib/planner'
 
 export const VERSION = 1
 export type Kind = 'exercise' | 'lesson' | 'piece' | 'changes' | 'ear' | 'fretboard' | 'scale' | 'jam' | 'free' | 'setup'
-/** One finished attempt. `acc` exists only when something was measured or scored; ratings are your own. */
-export interface Log { id: string; t: number; kind: Kind; ref: string; sec: number; bpm?: number; unit?: string; rating?: number; acc?: number; devMs?: number; perMin?: number; n?: number; src: 'mic' | 'quiz' | 'self'; skipped?: boolean }
+/** One finished attempt. `acc` exists only when something was measured or scored; ratings are your own. `devMs` is timing error, `ms` is average answer time. */
+export interface Log { id: string; t: number; kind: Kind; ref: string; sec: number; bpm?: number; unit?: string; rating?: number; acc?: number; devMs?: number; ms?: number; perMin?: number; n?: number; src: 'mic' | 'quiz' | 'self'; skipped?: boolean }
 export interface Session { id: string; t: number; sec: number; title: string; items: string[] }
 export interface Entry { id: string; t: number; session?: string; practised: string; improved: string; difficult: string; enjoyed: string; next: string; comfort: number; motivation: number; notes: string; questions: string; goals: string }
 export interface Card { due: number; days: number; right: number; wrong: number }
@@ -27,14 +27,14 @@ export interface Data {
   v: number; profile: Profile; settings: Settings; log: Log[]; sessions: Session[]; journal: Entry[]
   lessons: Record<string, { state: 'started' | 'done'; t: number; rating?: number; step?: number }>
   tasks: Record<string, number>; cards: Record<string, Card>; stages: Record<string, Stage>; mine: MyPiece[]; marks: Record<string, number>
-  routines: { id: string; name: string; items: Plan['items'] }[]; active: Active | null; liked: string[]; sore: number; firstDone: boolean
+  routines: { id: string; name: string; items: Plan['items'] }[]; active: Active | null; liked: string[]; sore: number; firstDone: boolean; ear: Record<string, number>
 }
 
 export const blank = (): Data => ({
   v: VERSION,
   profile: { onboarded: false, name: '', hand: 'right', guitar: '', frets: 22, amp: '', genres: [], inspire: '', dream: '', minutes: 30, days: 4, style: 'structured', mic: true, theory: true, notation: 'tab', reading: 'fluent', knows: [] },
   settings: { master: 0.8, guitar: 0.9, click: 0.7, backing: 0.7, a4: 440, gate: 0.006, headphones: false, latencyMs: 0, input: '', output: '', clickSound: 'click', realistic: false, wake: true, auto: false, textSize: 1, calm: false, lastBackup: 0, backupNudge: true },
-  log: [], sessions: [], journal: [], lessons: {}, tasks: {}, cards: {}, stages: {}, mine: [], marks: {}, routines: [], active: null, liked: [], sore: 0, firstDone: false,
+  log: [], sessions: [], journal: [], lessons: {}, tasks: {}, cards: {}, stages: {}, mine: [], marks: {}, routines: [], active: null, liked: [], sore: 0, firstDone: false, ear: {},
 })
 
 /** Brings any earlier save up to date by filling gaps. Never drops what it does not recognise. Throws on files that are not Strings data. */

@@ -3,7 +3,7 @@ import { JAMS } from '../content/jams'
 import type { Data, Log } from '../store'
 import { adviseTempo, bySkill, quality, readSkill, type Reading } from './skills'
 
-export type ItemKind = 'tune' | 'exercise' | 'lesson' | 'piece' | 'changes' | 'ear' | 'fretboard' | 'jam' | 'free' | 'break' | 'reflect'
+export type ItemKind = 'first' | 'tune' | 'exercise' | 'lesson' | 'piece' | 'changes' | 'ear' | 'fretboard' | 'jam' | 'free' | 'break' | 'reflect'
 export interface Item { id: string; kind: ItemKind; ref: string; title: string; min: number; why: string; bpm?: number; skills: SkillId[] }
 export interface Plan { id: string; title: string; objective: string; minutes: number; items: Item[]; template: string }
 
