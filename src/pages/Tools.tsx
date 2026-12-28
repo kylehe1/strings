@@ -89,6 +89,6 @@ const Latency = () => {
 const TOOLS = [['tuner', 'Tuner'], ['metronome', 'Metronome'], ['bend', 'Bends'], ['vibrato', 'Vibrato'], ['listen', 'Note detector'], ['latency', 'Latency']] as const
 export default function Tools({ id = 'tuner' }: { id?: string }) {
   if (!TOOLS.some(([k]) => k === id)) return <Missing what="tool" to="/tools" />
-  return <div className="stack-l"><Head title={TOOLS.find(([k]) => k === id)![1]} /><nav className="seg" aria-label="Tools" style={{ justifySelf: 'start', marginTop: '-1.5rem' }}>{TOOLS.map(([k, t]) => <A key={k} href={k === 'tuner' ? '/tools' : `/tools/${k}`} className="btn quiet" style={k === id ? { color: 'var(--text)', background: 'var(--raised)' } : undefined} aria-current={k === id ? 'page' : undefined}>{t}</A>)}</nav>
+  return <div className="stack-l"><Head title={TOOLS.find(([k]) => k === id)![1]} /><nav className="seg" aria-label="Tools" style={{ justifySelf: 'start' }}>{TOOLS.map(([k, t]) => <A key={k} href={k === 'tuner' ? '/tools' : `/tools/${k}`} className="btn quiet" style={k === id ? { color: 'var(--text)', background: 'var(--raised)' } : undefined} aria-current={k === id ? 'page' : undefined}>{t}</A>)}</nav>
     {id === 'tuner' ? <Tuner /> : id === 'metronome' ? <Metronome /> : id === 'bend' ? <Bend /> : id === 'vibrato' ? <Vibrato /> : id === 'listen' ? <Free /> : <Latency />}</div>
 }

@@ -39,9 +39,10 @@ main { padding: 2.2rem clamp(1rem, 3.5vw, 3.2rem) 8rem; max-width: 80rem; width:
 .page-head { margin-bottom: 1.8rem; display: grid; gap: 0.5rem; max-width: 46rem; }
 .page-head p { color: var(--dim); max-width: 40rem; }
 .crumb { font-size: 0.85rem; color: var(--dim); }
-.stack { display: grid; gap: 1rem; } .stack > * { min-width: 0; } .stack-l { display: grid; gap: 2.4rem; } .stack-l > * { min-width: 0; } .stack-s { display: grid; gap: 0.5rem; }
+.stack { display: grid; gap: 1rem; } .stack > * { min-width: 0; } .stack-l { display: grid; gap: 2.4rem; } .stack-l > * { min-width: 0; } .stack-s { display: grid; gap: 0.5rem; } .stack-s > * { min-width: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; } .row.end { justify-content: space-between; } .grow { flex: 1; min-width: 0; }
 .cols { display: grid; gap: 2rem 3rem; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+.stack > .seg, .stack-l > .seg { justify-self: start; } .stack-l > .page-head { margin-bottom: 0; }
 .phase-side { order: -1; } @media (min-width: 901px) { .phase-side { grid-column: 2; grid-row: 1; position: sticky; top: 1.5rem; } }
 .half { display: grid; gap: 1.5rem 2.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); align-items: start; }
 .prose { max-width: 42rem; display: grid; gap: 0.9rem; }
