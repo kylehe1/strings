@@ -2,12 +2,13 @@ import { openDB, type IDBPDatabase } from 'idb'
 import { create } from 'zustand'
 import { setLevels, setReference } from './lib/audio'
 import type { Plan } from './lib/planner'
+import { endSession } from './lib/session'
 
 export const VERSION = 1
 export type Kind = 'exercise' | 'lesson' | 'piece' | 'changes' | 'ear' | 'fretboard' | 'scale' | 'jam' | 'free' | 'setup'
 /** One finished attempt. `acc` exists only when something was measured or scored; ratings are your own. `devMs` is timing error, `ms` is average answer time. */
 export interface Log { id: string; t: number; kind: Kind; ref: string; sec: number; bpm?: number; unit?: string; rating?: number; acc?: number; devMs?: number; ms?: number; perMin?: number; n?: number; src: 'mic' | 'quiz' | 'self'; skipped?: boolean }
-export interface Session { id: string; t: number; sec: number; title: string; items: string[] }
+export interface Session { id: string; t: number; sec: number; title: string; items: string[]; daily?: boolean; /** Stopped early and kept. */ partial?: boolean }
 export interface Entry { id: string; t: number; session?: string; practised: string; improved: string; difficult: string; enjoyed: string; next: string; comfort: number; motivation: number; notes: string; questions: string; goals: string }
 export interface Card { due: number; days: number; right: number; wrong: number }
 export type Stage = 'want' | 'learning' | 'slow' | 'tempo' | 'ready' | 'review' | 'archived'
@@ -25,7 +26,7 @@ export interface Settings {
 export interface Active { plan: Plan; index: number; elapsed: number; itemElapsed: number; startedAt: number }
 export interface Data {
   v: number; profile: Profile; settings: Settings; log: Log[]; sessions: Session[]; journal: Entry[]
-  lessons: Record<string, { state: 'started' | 'done'; t: number; rating?: number; step?: number }>
+  lessons: Record<string, { state: 'started' | 'done'; t: number; rating?: number; step?: number; page?: number }>
   tasks: Record<string, number>; cards: Record<string, Card>; stages: Record<string, Stage>; mine: MyPiece[]; marks: Record<string, number>
   routines: { id: string; name: string; items: Plan['items'] }[]; active: Active | null; liked: string[]; sore: number; firstDone: boolean; ear: Record<string, number>
 }
@@ -53,6 +54,8 @@ export const migrate = (raw: unknown): Data => {
   const d = out as unknown as Data
   const dated = [...d.log, ...d.sessions, ...d.journal]
   if (dated.some((x) => !isObj(x) || typeof x.t !== 'number' || typeof x.id !== 'string') || d.log.some((l) => typeof l.sec !== 'number' || typeof l.ref !== 'string')) throw new Error('The backup is damaged (history).')
+  // The old first session taught sitting and holding. Its time is kept; the daily lesson replaces it.
+  if (d.active?.plan?.id === 'first') Object.assign(d, endSession(d, true))
   // A backup opens files and links, so only web addresses survive import.
   d.mine = d.mine.map((m) => ({ ...m, link: safeLink(m.link) }))
   return d
@@ -75,7 +78,10 @@ const flush = async () => {
   dirty = false; saved = Date.now()
   clearTimeout(timer)
   try {
-    await (await db()).put('state', dataOf(get()), 'main')
+    const tx = (await db()).transaction('state', 'readwrite'), put = tx.store.put(dataOf(get()), 'main')
+    // An explicit commit survives the page closing; an open transaction would be dropped.
+    tx.commit()
+    await Promise.all([put, tx.done])
     channel?.postMessage('saved')
     if (get().saveError) useStore.setState({ saveError: '' })
   } catch (e) {
@@ -88,7 +94,8 @@ export const update = (f: (d: Data) => Partial<Data>) => {
   dirty = true
   clearTimeout(timer)
   // Save a lone change at once, so leaving the page straight after a click loses nothing; batch bursts such as typing.
-  timer = setTimeout(flush, Date.now() - saved > 250 ? 0 : 250)
+  if (Date.now() - saved > 250) queueMicrotask(flush)
+  else timer = setTimeout(flush, 250)
 }
 export const saveNow = flush
 

@@ -1,11 +1,12 @@
 import { EXERCISES, LESSONS, PIECES, SKILLS, exerciseById, pieceById, skillsOf, type Placed, type SkillId } from '../content/all'
+import { DAILY, type Page, PROGRESSIONS, canPlay, change, chordsIn, lessonGoal, lessonPages, loop } from '../content/daily'
 import { JAMS } from '../content/jams'
 import type { Data, Log } from '../store'
 import { adviseTempo, bySkill, quality, readSkill, type Reading } from './skills'
 
-export type ItemKind = 'first' | 'tune' | 'exercise' | 'lesson' | 'piece' | 'changes' | 'ear' | 'fretboard' | 'jam' | 'free' | 'break' | 'reflect'
-export interface Item { id: string; kind: ItemKind; ref: string; title: string; min: number; why: string; bpm?: number; skills: SkillId[] }
-export interface Plan { id: string; title: string; objective: string; minutes: number; items: Item[]; template: string }
+export type ItemKind = 'play' | 'tune' | 'exercise' | 'lesson' | 'piece' | 'changes' | 'ear' | 'fretboard' | 'jam' | 'free' | 'break' | 'reflect'
+export interface Item { id: string; kind: ItemKind; ref: string; title: string; min: number; why: string; bpm?: number; skills: SkillId[]; page?: Page; lesson?: string }
+export interface Plan { id: string; title: string; objective: string; minutes: number; items: Item[]; template: string; /** Finishing the plan finishes this lesson. */ lesson?: string }
 
 type Slot = 'tune' | 'warm' | 'tech' | 'lesson' | 'chords' | 'rhythm' | 'fret' | 'ear' | 'piece' | 'improv' | 'free' | 'break' | 'reflect'
 export interface Template { id: string; name: string; about: string; min: number; max: number; slots: [Slot, number][] }
@@ -30,8 +31,9 @@ export const TEMPLATES: Template[] = [
 ]
 
 const DAY = 86400000
-export const currentLesson = (d: Pick<Data, 'lessons'>): Placed | undefined => LESSONS.find((l) => d.lessons[l.id]?.state !== 'done')
-export const phaseNow = (d: Pick<Data, 'lessons'>) => currentLesson(d)?.phase.n ?? 8
+export const currentLesson = (d: Pick<Data, 'lessons'>): Placed | undefined => DAILY.find((l) => d.lessons[l.id]?.state !== 'done')
+/** The path visits phase 1 between chord lessons, so take the furthest phase reached along it. */
+export const phaseNow = (d: Pick<Data, 'lessons'>) => { const l = currentLesson(d); return l ? Math.max(...DAILY.slice(0, DAILY.indexOf(l) + 1).map((x) => x.phase.n)) : 8 }
 
 export const allSkills = (d: Pick<Data, 'log' | 'lessons'>, t = Date.now()): Map<SkillId, Reading> => {
   const by = bySkill(d.log, skillsOf)
@@ -65,7 +67,7 @@ export const chooseTemplate = (d: Data, minutes: number, seed: number, t = Date.
 }
 
 const SLOT_SKILLS: Record<'warm' | 'tech' | 'chords' | 'rhythm', SkillId[]> = {
-  warm: ['independence', 'picking', 'fretting', 'posture'], tech: ['fretting', 'picking', 'muting', 'expression', 'independence', 'barre', 'scales'], chords: ['chords', 'changes', 'barre'], rhythm: ['rhythm'],
+  warm: ['independence', 'picking', 'fretting'], tech: ['fretting', 'picking', 'muting', 'expression', 'independence', 'barre', 'scales'], chords: ['chords', 'changes', 'barre'], rhythm: ['rhythm'],
 }
 const TIRING: SkillId[] = ['barre', 'expression', 'independence', 'fretting', 'chords', 'changes']
 
@@ -119,10 +121,10 @@ export const makePlan = (d: Data, minutes: number, seed = d.sessions.length, tem
     const a = adviseTempo(runsOf(d.log, top.e.id), top.e.bpm)
     return { ref: top.e.id, title: top.e.title, why: a.verdict === 'new' || a.verdict === 'same' ? top.why : `${top.why} ${a.why}`, skills: top.e.skills, bpm: 'tab' in top.e && top.e.tab ? a.bpm : undefined }
   }
-  const drills = (want: SkillId[]) => best(EXERCISES.filter((e) => e.skills.some((s) => want.includes(s)) && !e.chords))
+  const drills = (want: SkillId[]) => best(EXERCISES.filter((e) => !e.skills.some((s) => s === 'posture' || s === 'setup') && e.skills.some((s) => want.includes(s)) && !e.chords))
   const pick = (s: Slot): Choice & { kind: ItemKind } => {
     switch (s) {
-      case 'tune': return { kind: 'tune', ref: 'tune', title: 'Tune and settle in', why: 'You will hear the difference straight away.', skills: ['setup', 'posture'] }
+      case 'tune': return { kind: 'tune', ref: 'tune', title: 'Tune', why: 'You will hear the difference straight away.', skills: ['setup'] }
       case 'reflect': return { kind: 'reflect', ref: 'reflect', title: 'Look back', why: 'One thing that improved, one thing for next time.', skills: ['self'] }
       case 'break': return { kind: 'break', ref: 'break', title: 'Shake out and rest', why: 'Skill settles during pauses, and hands need them.', skills: [] }
       case 'free': return { kind: 'free', ref: 'free', title: 'Play whatever you like', why: 'Unplanned playing is part of learning.', skills: ['improv'] }
@@ -145,7 +147,7 @@ export const makePlan = (d: Data, minutes: number, seed = d.sessions.length, tem
       }
       case 'warm': case 'tech': case 'rhythm': break
     }
-    const e = drills(s === 'warm' || s === 'tech' || s === 'rhythm' ? SLOT_SKILLS[s] : SLOT_SKILLS.rhythm) ?? best(EXERCISES) ?? best(PIECES)
+    const e = drills(s === 'warm' || s === 'tech' || s === 'rhythm' ? SLOT_SKILLS[s] : SLOT_SKILLS.rhythm) ?? best(EXERCISES.filter((e) => e.phase > 0)) ?? best(PIECES)
     if (e) return { ...e, kind: pieceById.has(e.ref) ? 'piece' : 'exercise' }
     return { kind: 'ear', ref: 'interval-up', title: 'Ear training', why: 'Easy on the hands.', skills: ['ear'] }
   }
@@ -158,6 +160,37 @@ export const makePlan = (d: Data, minutes: number, seed = d.sessions.length, tem
   const music = items.find((i) => i.kind === 'piece' && i !== focus)
   const goal = focus.kind === 'lesson' ? LESSONS.find((l) => l.id === focus.ref)!.goals[0] : `Work on ${(focus.skills[0] ? SKILLS[focus.skills[0]] : 'the basics').toLowerCase()} with “${focus.title}”`
   return { id: `${t}-${seed}`, title: tpl.name, template: tpl.id, minutes, items, objective: music ? `${goal}, then use it in “${music.title}”.` : `${goal}.` }
+}
+/** One page from earlier work: whatever you last called tricky, otherwise a progression made of chords you know. */
+const warmUp = (d: Data, main: Item[], seed: number): Item | undefined => {
+  const last = new Map(d.log.filter((l) => !l.skipped).map((l) => [l.ref, l])), here = new Set(main.map((i) => i.ref))
+  const hard = [...last.values()].filter((l) => l.rating && l.rating <= 2 && !here.has(l.ref)).sort((a, b) => b.t - a.t)[0]
+  if (hard) {
+    const all = [...DAILY.flatMap(lessonPages), ...PROGRESSIONS.map((p) => loop(p))], page = all.find((p) => p.ref === hard.ref)
+    const [a, b] = hard.ref.split('>'), item = page ?? (hard.kind === 'changes' && b ? change(a, b.split(':')[0]) : undefined)
+    if (item && canPlay(item)) return { ...item, title: `Again: ${item.title}`, why: 'You called this tricky last time.' }
+  }
+  const done = DAILY.filter((l) => d.lessons[l.id]?.state === 'done').map((l) => l.id), known = chordsIn(done)
+  const pool = PROGRESSIONS.filter((p) => p.every((c) => known.has(c)) && !here.has(p.join('>'))), pick = pool[pool.length - 1 - (seed % Math.min(pool.length, 4))]
+  return pick && loop(pick, done.includes('folk-strum') && seed % 2 ? 'folk' : done.includes('strum-hand') ? 'eighths' : 'quarters', 'Chords you know. Set a comfortable tempo and settle in.', `Warm up: ${pick.join(' – ')}`)
+}
+/** Today's lesson: a short look back, then the next lesson on the playing path as a flat run of pages. */
+export const dailyPlan = (d: Data, t = Date.now()): Plan => {
+  const seed = d.sessions.length, l = currentLesson(d), sore = d.sore > t - 2 * DAY
+  // Every lesson finished: two progressions, then whatever exercises and music are due.
+  const later = () => [0, 5].map((k) => loop(PROGRESSIONS[(seed * 3 + k) % PROGRESSIONS.length], k ? 'folk' : 'eighths')).concat(makePlan(d, 30, seed, undefined, t).items.filter((i) => (i.kind === 'exercise' || i.kind === 'piece') && canPlay(i)))
+  const main = sore ? makePlan(d, 15, seed, 'gentle', t).items.filter((i) => i.kind !== 'tune' && i.kind !== 'reflect') : l ? lessonPages(l).filter(canPlay) : later()
+  const warm = sore ? undefined : warmUp(d, main, seed)
+  const items = [...(warm ? [warm] : []), ...main].map((i, k): Item => {
+    const range = i.page?.bpm ?? exerciseById.get(i.ref)?.bpm ?? pieceById.get(i.ref)?.bpm
+    return { ...i, id: `${k}-${i.ref}`, bpm: range && adviseTempo(runsOf(d.log, i.ref), range).bpm }
+  })
+  return { id: `daily-${t}`, template: 'daily', title: sore ? 'Easy on the hands' : l?.title ?? 'Keep playing', objective: sore ? 'Rest your hands and work on ears and rhythm.' : l ? lessonGoal(l) : `Play ${main.map((i) => i.title).slice(0, 2).join(' and ')}.`, minutes: items.reduce((a, i) => a + i.min, 0), items, lesson: sore ? undefined : l?.id }
+}
+/** Replaces a lesson inside a session with its pages, so no session contains another set of steps. Keeps your place. */
+export const flat = <T extends { items: Item[] }>(plan: T, index = 0): { plan: T; index: number } => {
+  const pages = plan.items.map((i) => { const l = i.kind === 'lesson' ? LESSONS.find((x) => x.id === i.ref) : undefined; const p = l && lessonPages(l); return p ? p.map((x) => ({ ...x, id: `${i.id}-${x.ref}`, min: Math.max(1, Math.round(i.min / p.length)) })) : [i] })
+  return { plan: { ...plan, items: pages.flat() }, index: pages.slice(0, index).flat().length }
 }
 /** Other choices of the same kind, for swapping one item out of a plan. */
 export const alternatives = (i: Item, phase: number): { ref: string; title: string }[] =>

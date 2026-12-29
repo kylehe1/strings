@@ -11,7 +11,7 @@ export default function Learn() {
   useEffect(() => { if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView() }, [])
   const share = (id: string) => { const l = LESSONS.filter((x) => x.phase.id === id); return l.filter((x) => lessons[x.id]?.state === 'done').length / l.length }
   return <div className="stack-l">
-    <Head title="The course">{`${LESSONS.length} lessons in ${PHASES.length} phases, from holding the guitar to playing on your own terms. The order is a suggestion. Open anything.`}</Head>
+    <Head title="The course">{`${LESSONS.length} lessons in ${PHASES.length} phases. Open anything: each one is a few pages of playing. Home picks the next one for you.`}</Head>
     <nav className="neck" aria-label="Phases">{PHASES.map((p) => <a key={p.id} href={`#${p.id}`} className={`stop ${now?.phase.id === p.id ? 'here' : share(p.id) === 1 ? 'done' : ''}`}><b>{p.title}</b><span className="mono">{p.n} · {Math.round(share(p.id) * 100)}%</span></a>)}</nav>
     {PHASES.map((p) => <section key={p.id} id={p.id} className="cols" style={{ scrollMarginTop: '1.5rem' }}>
       <div className="stack">{p.modules.map((m) => <div key={m.id}><h3 style={{ margin: '0.4rem 0 0.5rem' }}>{m.title}</h3><ul className="list">{m.lessons.map((l) => { const r = lessons[l.id]; return <li key={l.id}><A className="item" href={`/learn/${l.id}`}><span className="mono">{r?.state === 'done' ? <Check size={18} color="var(--green)" aria-label="Done" /> : `${l.min} min`}</span><span><strong>{l.title}</strong><span className="small dim">{l.goals.join(' · ')}</span></span><span className="small dim hide-s">{now?.id === l.id ? <span className="amber">Next</span> : r?.state === 'started' ? 'Started' : LEVELS[l.level]}</span></A></li> })}</ul></div>)}</div>

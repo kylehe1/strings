@@ -97,6 +97,14 @@ export const chord = (name: string): Voicing => {
   if (!v) throw new Error(`No voicing for ${name}`)
   return v
 }
+let every: Voicing[] | undefined
+/** Finds the shape behind a stack written note by note, fingers included. One unplayed string is allowed, but not for pairs. */
+export const identify = (notes: { s: number; f: number; finger?: number }[]): Voicing | undefined => {
+  if (notes.length < 2 || !notes.some((n) => n.f)) return
+  every ??= [...openVoicings, ...SHAPES.flatMap((s) => Array.from({ length: 12 }, (_, pc) => placeShape(s, chordRoot(pc, s.quality)) ?? []).flat())]
+  const spare = (v: Voicing) => v.frets.filter((f) => f !== null).length - notes.length
+  return every.filter((v) => spare(v) >= 0 && spare(v) <= (notes.length > 2 ? 1 : 0) && notes.every((n) => v.frets[n.s - 1] === n.f && (!n.f || v.fingers[n.s - 1] === n.finger))).sort((a, b) => spare(a) - spare(b))[0]
+}
 export const chordMidi = (v: Voicing) => v.frets.flatMap((f, i) => (f === null ? [] : [midiAt(i + 1, f)])).reverse()
 export const degreeOf = (midi: number, root: string, formula: string[]) => formula.find((d) => mod(degree(d).semitones, 12) === mod(midi - pcOf(root), 12))
 export const noteIn = (midi: number, root: string, formula: string[]) => {

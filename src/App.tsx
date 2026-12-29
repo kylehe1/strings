@@ -4,6 +4,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 import { metro, useMetro } from './components/metro'
 import { A, Dialog, toast, useKeys, useToast } from './components/ui'
 import { silence } from './lib/audio'
+import { lessonById } from './content/all'
 import { useRoute } from './router'
 import { load, setSettings, useStore } from './store'
 import Home from './pages/Home'
@@ -24,7 +25,7 @@ const view = (path: string, q: URLSearchParams): ReactNode => {
   const [, a = '', b = '', c = ''] = path.split('/').map(decodeURIComponent)
   switch (a) {
     case '': return <Home />
-    case 'learn': return b === 'milestone' ? <Milestone key={c} id={c} /> : b === 'paths' ? <Paths /> : b ? <LessonPage key={b} id={b} /> : <Learn />
+    case 'learn': return b === 'milestone' ? <Milestone key={c} id={c} /> : b === 'paths' ? <Paths /> : lessonById.has(b) ? <LessonPage key={b} id={b} /> : b ? <Missing what="lesson" to="/learn" /> : <Learn />
     case 'practice': return b === 'x' ? <ExercisePage key={c} id={c} /> : b ? null : <Practice query={q} />
     case 'session': return <Session />
     case 'fretboard': return <FretboardPage key={q.toString()} query={q} />
@@ -66,13 +67,15 @@ export const App = () => {
   // Demonstrations stop when you leave the page they belong to.
   useEffect(() => { setMore(false); return () => { silence() } }, [path])
   const due = nudge && count >= 4 && Date.now() - Math.max(last, first) > 30 * 86400000
-  useKeys({ m: metro.toggle }, path !== '/session')
+  // Lessons and sessions fill the screen, so nothing competes with the next thing to play.
+  const guided = path === '/session' || (path.startsWith('/learn/') && lessonById.has(path.slice(7)))
+  useKeys({ m: metro.toggle }, !guided)
   if (!ready) return null
   if (loadError) return <main><h1>Your saved progress could not be opened</h1><p className="dim" style={{ margin: '0.8rem 0 1.2rem', maxWidth: '40rem' }}>{loadError} Nothing has been changed or deleted. Private browsing and blocked site storage are the usual reasons.</p><div className="row"><button type="button" className="btn main" onClick={() => void load()}>Try again</button><button type="button" className="btn" onClick={() => useStore.setState({ loadError: '' })}>Continue without saved progress</button></div></main>
   const extra = <><Toast /><Update /></>
   if (!onboarded) return <Catch><Suspense fallback={null}><Onboarding /></Suspense>{extra}</Catch>
   const body = <Catch key={path}><Suspense fallback={<p className="dim" role="status">Loading</p>}>{view(path, query) ?? <Missing what="page" to="/" />}</Suspense></Catch>
-  if (path === '/session') return <>{body}{extra}</>
+  if (guided) return <>{saveError && <p className="alert" role="alert">{saveError}</p>}{body}{extra}</>
   const link = ([to, name, Icon]: (typeof NAV)[number][number]) => <li key={to}><A href={to} aria-current={within(path, to) ? 'page' : undefined}><Icon />{name}</A></li>
   return <div className="app"><a href="#main" className="vh">Skip to content</a>
     <div className="side"><A href="/" className="brand"><img src="/icon.svg" width="26" height="26" alt="" />Strings</A><nav aria-label="Main">{NAV.map((g, i) => <ul key={i}>{g.map(link)}</ul>)}</nav><p className="foot faint">Press M for the metronome</p></div>

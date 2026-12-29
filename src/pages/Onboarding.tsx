@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { Field, Range, Seg, Select, useKeys } from '../components/ui'
-import { firstPlan } from '../content/first'
 import { blank, setProfile, useStore, type Profile } from '../store'
-import { begin } from './Session'
+import { beginDaily } from './Session'
 import { go } from '../router'
 
 export const GENRES = ['Classic rock', 'Alternative rock', 'Indie', 'Blues', 'Blues rock', 'Hard rock', 'Metal rhythm', 'Pop punk', 'Pop', 'Funk', 'Clean atmospheric', 'Ballad', 'Acoustic-style']
@@ -11,10 +10,10 @@ const KNOW = ['Intervals by ear', 'Major and minor keys', 'Chord construction', 
 
 export default function Onboarding() {
   const saved = useStore((s) => s.profile), [p, set] = useState<Profile>(saved.onboarded ? saved : blank().profile), [step, setStep] = useState(0), put = (x: Partial<Profile>) => set((o) => ({ ...o, ...x }))
-  const finish = (first: boolean) => { setProfile({ ...p, onboarded: true }); if (first) begin(firstPlan()); else go('/', true) }
+  const finish = (first: boolean) => { setProfile({ ...p, onboarded: true }); if (first) beginDaily(); else go('/', true) }
   useKeys({ Enter: () => { if (step < 3) setStep(step + 1) } })
   const pages = [
-    <div className="stack" key="0"><p className="mono amber">Strings</p><h1>Fifteen years of violin. Day one of guitar.</h1><p className="dim" style={{ fontSize: '1.1rem' }}>Your ear, rhythm and practice habits come with you. Your hands start fresh, so that is where the time goes. Four short screens, all optional, then your first session.</p>
+    <div className="stack" key="0"><p className="mono amber">Strings</p><h1>Fifteen years of violin. Day one of guitar.</h1><p className="dim" style={{ fontSize: '1.1rem' }}>Your ear, rhythm and practice habits come with you. Your hands start fresh, so that is where the time goes. Four short screens, all optional, then your first two chords.</p>
       <Field label="What should I call you? (optional)"><input value={p.name} maxLength={40} autoComplete="given-name" onChange={(e) => put({ name: e.target.value })} /></Field>
       <div className="field"><span className="legend">Which hand holds the pick?</span><Seg label="Playing hand" value={p.hand} onChange={(hand) => put({ hand })} options={[['right', 'Right'], ['left', 'Left']] as const} /></div></div>,
     <div className="stack" key="1"><h1>Your guitar</h1><Select label="Type" value={p.guitar} onChange={(guitar) => put({ guitar })} options={[['', 'Not sure'], ['Double-cut, single-coils, tremolo', 'Double-cut with three single-coils and a tremolo'], ['Single-cut, single-coils, fixed bridge', 'Single-cut with single-coils, fixed bridge'], ['Humbuckers, fixed bridge', 'Humbuckers, fixed bridge'], ['Locking or floating tremolo', 'Floating or locking tremolo'], ['Semi-hollow or hollow', 'Semi-hollow or hollow body']]} />
@@ -28,6 +27,6 @@ export default function Onboarding() {
       <div className="field"><span className="legend">Already comfortable with (hides nothing physical)</span><Chips label="Known topics" value={p.knows} options={KNOW} onChange={(knows) => put({ knows })} /></div></div>,
   ]
   return <main className="onb"><div className="bar-meter" role="progressbar" aria-label="Setup" aria-valuenow={step + 1} aria-valuemax={4}><i style={{ width: `${(step + 1) * 25}%` }} /></div><div key={step} className="fade">{pages[step]}</div>
-    <div className="row end">{step ? <button type="button" className="btn" onClick={() => setStep(step - 1)}>Back</button> : <button type="button" className="btn quiet" onClick={() => finish(false)}>Skip setup</button>}{step < 3 ? <button type="button" className="btn main big" onClick={() => setStep(step + 1)}>{step ? 'Next' : 'Begin'}</button> : <div className="row"><button type="button" className="btn quiet" onClick={() => finish(false)}>Look around first</button><button type="button" className="btn main big" onClick={() => finish(true)}>Start my first session</button></div>}</div>
+    <div className="row end">{step ? <button type="button" className="btn" onClick={() => setStep(step - 1)}>Back</button> : <button type="button" className="btn quiet" onClick={() => finish(false)}>Skip setup</button>}{step < 3 ? <button type="button" className="btn main big" onClick={() => setStep(step + 1)}>{step ? 'Next' : 'Begin'}</button> : <div className="row"><button type="button" className="btn quiet" onClick={() => finish(false)}>Look around first</button><button type="button" className="btn main big" onClick={() => finish(true)}>Start today’s lesson</button></div>}</div>
     {step === 3 && <p className="small dim">Want to test your ear first? <button type="button" className="term" onClick={() => { finish(false); go('/ear?check=1') }}>Take the two-minute listening check</button>. It only affects ear training.</p>}</main>
 }

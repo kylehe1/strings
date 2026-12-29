@@ -1,31 +1,35 @@
 import { Ear, Mic, Pause, Play, Repeat, RotateCcw, SkipForward } from 'lucide-react'
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { drum, now, silence, wake, type Tone } from '../lib/audio'
 import { FULL, parseBars, playBand } from '../lib/band'
 import { type Heard, listen, micError } from '../lib/mic'
-import { type Score, parseTab, sounding } from '../lib/music'
+import { type Score, isChordal, parseTab, sounding } from '../lib/music'
 import { describe, perform } from '../lib/perform'
 import { judge } from '../lib/pitch'
 import { midiName } from '../lib/theory'
 import { Transport } from '../lib/transport'
 import { setSettings, useStore } from '../store'
+import { ChordKey, ChordView } from './ChordView'
 import { Fretboard, type Mark } from './Fretboard'
 import { CURSOR, TabView, layout } from './TabView'
 import { Range, Seg, Tempo, Term, plural, useFrame, useKeys, useWidth } from './ui'
 import type { Run } from './Rate'
 
 const Staff = lazy(() => import('./Staff'))
-export interface Playable { id: string; title: string; tab: string; meter?: [number, number]; pos?: number; bpm: [number, number]; tone?: Tone; band?: string; sections?: [string, number, number][] }
+export interface Playable { id: string; title: string; tab: string; meter?: [number, number]; pos?: number; bpm: [number, number]; tone?: Tone; band?: string; sections?: [string, number, number][]; kind?: string }
 type Mode = 'listen' | 'tempo' | 'wait'
 interface Note { ok: boolean; ms?: number; text: string }
 
-export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; startBpm?: number; onRun?: (r: Run, ended: boolean) => void; big?: boolean; bare?: boolean }) => {
+/** `guided` is the line shown under the controls in a lesson. It also moves everything beyond play, tempo and loop into the options. */
+export const TabPlayer = ({ p, startBpm, onRun, onTempo, big, bare, guided }: { p: Playable; startBpm?: number; onTempo?: (bpm: number) => void; guided?: ReactNode; onRun?: (r: Run, ended: boolean) => void; big?: boolean; bare?: boolean }) => {
   const score = useMemo(() => parseTab(p.tab, p.meter, p.pos), [p.tab, p.meter, p.pos])
+  const chordal = useMemo(() => isChordal(score) && (p.kind !== 'riff' || p.tab.includes('@')), [score, p.kind, p.tab]) // a riff is learned from its frets, so it keeps the tab
   const { profile, settings } = useStore()
   const [bpm, setBpmState] = useState(startBpm ?? p.bpm[0])
   const [mode, setMode] = useState<Mode>('listen')
   const [on, setOn] = useState(false)
   const [active, setActive] = useState(-1)
+  const [beat, setBeat] = useState<number | null>(null)
   const [loop, setLoop] = useState<[number, number] | null>(null)
   const [looping, setLooping] = useState(true)
   const [from, setFrom] = useState(0)
@@ -73,7 +77,7 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
       ? { sec: T.sec, bpm: live.current.mode === 'tempo' ? live.current.bpm : undefined, unit, acc: graded.filter((n) => n.ok).length / graded.length, n: graded.length, devMs: T.dev.length > 2 ? Math.round(T.dev.reduce((a, b) => a + Math.abs(b), 0) / T.dev.length) : undefined, src: 'mic' }
       : { sec: T.sec, bpm: live.current.bpm, unit, src: 'self' }
     best.current = run
-    if (completed || T.sec > 3) onRun?.(run, ended)
+    if (completed || T.sec > 0) onRun?.(run, ended)
   }
   const notesRef = useRef(notes)
   const grade = (i: number, n: Note) => { notesRef.current = { ...notesRef.current, [i]: n }; setNotes(notesRef.current); setSay(n.text) }
@@ -81,7 +85,7 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
   const stop = (completed = false) => {
     tr.current?.stop(); tr.current = null
     silence(group); stopMic.current?.(); stopMic.current = null
-    setMicOn(false); setOn(false); setActive(-1)
+    setMicOn(false); setOn(false); setActive(-1); setBeat(null)
     if (cursor.current) cursor.current.style.opacity = '0'
     finish(completed)
   }
@@ -104,7 +108,7 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
       try { stopMic.current = await listen(hear, { deviceId: settings.input || undefined, gate: settings.gate, headphones: settings.headphones, a4: settings.a4 }); setMicOn(true) }
       catch (e) { setErr(micError(e)); if (mode === 'wait') setSay('Use “Next note” to move on by hand.') }
     }
-    setOn(true)
+    setOn(true); onTempo?.(live.current.bpm)
     if (mode === 'wait') { waitAt.current = nextPlayable(score.events.findIndex((e) => e.start >= span.current[0] - 1e-6)); setActive(waitAt.current); return }
     const [a, b] = span.current, len = b - a
     const t = new Transport(live.current.bpm, (lo, hi, time) => {
@@ -124,7 +128,7 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
   }
   const toggle = () => (on ? stop() : void begin())
   const restart = () => { if (on) stop(); void begin() }
-  const setBpm = (v: number) => { setBpmState(v); tr.current?.setBpm(v) }
+  const setBpm = (v: number) => { setBpmState(v); tr.current?.setBpm(v); if (on) onTempo?.(v) }
 
   const lastActive = useRef(-1)
   useFrame(() => {
@@ -135,6 +139,7 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
     if (abs >= last * len) { stop(true); return }
     const k = Math.max(0, Math.floor(abs / len)), pos = abs < 0 ? a : a + (abs - k * len)
     if (k !== reps) setReps(k)
+    setBeat(Math.floor(abs / pulse + 1e-6))
     const { x, y } = lay.x(pos)
     if (cursor.current) { cursor.current.setAttribute('transform', `translate(${x} ${y})`); cursor.current.style.opacity = abs < 0 ? '0.35' : '1' }
     const i = abs < 0 ? -1 : score.events.findLastIndex((e) => e.start <= pos + 1e-6)
@@ -212,14 +217,31 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
   const flats = /♭/.test(p.band ?? '') || /: (Cm|Gm|F)\b/.test(p.band ?? '')
   const graded = Object.values(notes), results = useMemo(() => Object.fromEntries(Object.entries(notes).map(([k, n]) => [k, n.ok])), [notes])
 
+  const howTo = <Seg label="How to practise" value={mode} onChange={(m) => { if (on) stop(); setMode(m) }} options={[['listen', 'Listen'], ['wait', 'Wait for me'], ['tempo', 'Follow the tempo']] as const} />
+  const span0 = loop ? [loop[0] * score.barLen, (loop[1] + 1) * score.barLen] : [0, score.beats], from0 = on ? span.current : span0, long = from0[1] - from0[0]
+  const heard = beat === null || beat < 0 ? null : from0[0] + ((beat * pulse) % long)
+  const controls = <div className="ctl">
+    <button type="button" className="btn main big" onClick={toggle}>{on ? <Pause /> : <Play />}{on ? 'Stop' : mode === 'listen' ? (guided ? 'Play along' : 'Play') : 'Start'}</button>
+    <button type="button" className="btn icon big" aria-label="Restart" onClick={restart}><RotateCcw /></button>
+    <Tempo value={bpm} onChange={setBpm} unit={pulse === 1.5 ? 'BPM (♩)' : 'BPM'} />
+    <button type="button" className="btn" aria-pressed={looping} onClick={() => setLooping(!looping)}><Repeat />Loop</button>
+    {!bare && !chordal && !guided && howTo}
+  </div>
+  const board_ = <><Fretboard marks={board} from={lo} to={hi} compact={!big} label="Notes to play now, with the next one dashed" />
+    <div className="row small dim"><span>Numbers on the board are fingers. Square: play now. Dashed: next.</span>{!chordal && looping && count > 0 && <span className="mono">{plural(count, 'round')}</span>}</div></>
+  const written = <>
+    {view !== 'tab' && <Suspense fallback={<p className="dim small">Drawing notation…</p>}><Staff score={score} width={width} flats={flats} active={active} /></Suspense>}
+    {view !== 'staff' && <div className="tab panel" ref={scroller} style={{ padding: 0 }}>
+      <div style={{ position: 'relative', width: lay.width }}><TabView score={score} lay={lay} active={active} results={results} loop={loop} onBar={bare ? undefined : chooseBar} fingers label={p.title} />
+        <svg width={lay.width} height={lay.height} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} aria-hidden="true"><line ref={cursor} className="cur" y1={CURSOR.top} y2={CURSOR.top + CURSOR.height} /></svg></div>
+    </div>}
+  </>
+
   return <div className={`stack${big ? ' big' : ''}`} ref={ref}>
-    <div className="ctl">
-      <button type="button" className="btn main big" onClick={toggle}>{on ? <Pause /> : <Play />}{on ? 'Stop' : mode === 'listen' ? 'Play' : 'Start'}</button>
-      <button type="button" className="btn icon big" aria-label="Restart" onClick={restart}><RotateCcw /></button>
-      <Tempo value={bpm} onChange={setBpm} unit={pulse === 1.5 ? 'BPM (♩)' : 'BPM'} />
-      <button type="button" className="btn" aria-pressed={looping} onClick={() => setLooping(!looping)}><Repeat />Loop</button>
-      {!bare && <Seg label="How to practise" value={mode} onChange={(m) => { if (on) stop(); setMode(m) }} options={[['listen', 'Listen'], ['wait', 'Wait for me'], ['tempo', 'Follow the tempo']] as const} />}
-    </div>
+    {chordal && <ChordView score={score} active={active} pos={heard} lead={beat !== null && beat < 0 ? -beat : 0} pulse={pulse} loop={loop} onBar={bare ? undefined : chooseBar} />}
+    {controls}
+    {guided}
+    {chordal && <ChordKey score={score} />}
     {err && <p className="alert" role="alert">{err}</p>}
     {mode !== 'listen' && <div className="row" aria-live="polite">
       {micOn ? <span className="row small good"><Mic size={16} />Listening</span> : on ? <span className="small dim">Microphone off</span> : <span className="small dim">{mode === 'wait' ? 'The tab stands still until it hears the right note.' : 'Plays the click and checks each single note for pitch and timing.'} {settings.headphones ? '' : 'The example guitar stays silent so it is not mistaken for you.'}</span>}
@@ -227,17 +249,12 @@ export const TabPlayer = ({ p, startBpm, onRun, big, bare }: { p: Playable; star
       {on && mode === 'wait' && <><button type="button" className="btn" onClick={advance}><SkipForward />Next note</button><button type="button" className="btn quiet" onClick={() => { const s = score.events[active]; if (s) perform(score, active, now() + 0.02, 60 / bpm, p.tone ?? 'clean', group) }}><Ear />Hear it</button></>}
       {graded.length > 0 && <span className="mono small dim">{graded.filter((n) => n.ok).length}/{graded.length} right</span>}
     </div>}
-    {view !== 'tab' && <Suspense fallback={<p className="dim small">Drawing notation…</p>}><Staff score={score} width={width} flats={flats} active={active} /></Suspense>}
-    {view !== 'staff' && <div className="tab panel" ref={scroller} style={{ padding: 0 }}>
-      <div style={{ position: 'relative', width: lay.width }}><TabView score={score} lay={lay} active={active} results={results} loop={loop} onBar={bare ? undefined : chooseBar} fingers label={p.title} />
-        <svg width={lay.width} height={lay.height} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} aria-hidden="true"><line ref={cursor} className="cur" y1={CURSOR.top} y2={CURSOR.top + CURSOR.height} /></svg></div>
-    </div>}
     <p className="vh" aria-live="off">{current ? describe(current) : ''}</p>
-    <Fretboard marks={board} from={lo} to={hi} compact={!big} label="Notes to play now, with the next one dashed" />
-    <div className="row small dim"><span>Numbers on the board are fingers. Square: play now. Dashed: next.</span>{looping && count > 0 && <span className="mono">{plural(count, 'round')}</span>}</div>
+    {chordal ? <details><summary>Show tab and fretboard</summary><div className="stack">{written}{board_}</div></details> : <>{written}{board_}</>}
     {!bare && <details><summary>Loop, sound and view options</summary><div className="stack">
+      {(chordal || guided) && howTo}
       <div className="row">{p.sections?.map(([n, a, b]) => <button key={n} type="button" className="chip" aria-pressed={!!loop && loop[0] === a - 1 && loop[1] === b - 1} onClick={() => { const same = loop && loop[0] === a - 1 && loop[1] === b - 1; setLoop(same ? null : [a - 1, b - 1]); if (on) setTimeout(restart) }}>{n} ({a}–{b})</button>)}{loop && <button type="button" className="chip" onClick={() => setLoop(null)}>Whole piece</button>}</div>
-      <p className="small dim">Tap a bar to loop it. Hold Shift and tap another to extend.</p>
+      <p className="small dim">Tap a bar{chordal && ' name'} to loop it. Hold Shift and tap another to extend.</p>
       <div className="row">
         <label className="check"><input type="checkbox" checked={guitar} onChange={(e) => setGuitar(e.target.checked)} />Example guitar</label>
         <label className="check"><input type="checkbox" checked={click} onChange={(e) => setClick(e.target.checked)} />Metronome click</label>

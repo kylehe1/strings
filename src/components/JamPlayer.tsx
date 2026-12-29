@@ -22,7 +22,7 @@ export const JamPlayer = ({ jam, onRun }: { jam: Jam; onRun?: (r: Run) => void }
   const slots = parsed.slots ?? parseBars(jam.bars, barLen), total = slots.at(-1)!.start + slots.at(-1)!.dur
   const live = useRef({ slots, style, m, mix, rounds, total }); live.current = { slots, style, m, mix, rounds, total }
   const tr = useRef<Transport | null>(null), since = useRef(0)
-  const stop = () => { if (!tr.current) return; tr.current.stop(); tr.current = null; silence(group); setOn(false); const sec = now() - since.current; if (sec > 5) onRun?.({ sec, bpm, src: 'self' }) }
+  const stop = () => { if (!tr.current) return; tr.current.stop(); tr.current = null; silence(group); setOn(false); const sec = now() - since.current; if (sec > 0) onRun?.({ sec, bpm, src: 'self' }) }
   const begin = async () => {
     try { await wake() } catch (e) { fail(e); return }
     since.current = now()

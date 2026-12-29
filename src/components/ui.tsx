@@ -67,6 +67,8 @@ export const useKeys = (map: Record<string, () => void>, on = true) => {
     if (!on) return
     const f = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
+      // Only tempo repeats while a key is held; a held page key must not race through a lesson.
+      if (e.repeat && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || t.closest('input:not([type=range]), textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return
       if ((e.key === ' ' || e.key === 'Enter') && t.closest('button, a, summary')) return
       if (e.key.startsWith('Arrow') && t.closest('input, [role=radiogroup], svg')) return

@@ -11,6 +11,9 @@ export interface Run { sec: number; bpm?: number; unit?: string; acc?: number; d
 /** Saves one attempt. Milestones are only marked from what actually happened. */
 export const saveRun = (kind: Kind, ref: string, run: Run, rating?: number) => {
   addLog({ kind, ref, ...run, rating })
+  markRun(ref, run, rating)
+}
+export const markRun = (ref: string, run: Partial<Run>, rating?: number) => {
   const ok = (rating ?? 0) >= 4 || (run.acc ?? 0) >= 0.85, skills = exerciseById.get(ref)?.skills ?? pieceById.get(ref)?.skills ?? []
   if (run.src === 'mic' && (run.acc ?? 0) > 0) mark('clean-note')
   if (ok && pieceById.get(ref)?.kind === 'riff') mark('riff')
@@ -18,6 +21,9 @@ export const saveRun = (kind: Kind, ref: string, run: Run, rating?: number) => {
   if (ok && skills.includes('barre')) mark('barre')
   if (ok && pieceById.get(ref)?.kind === 'song') mark('performance')
 }
+
+/** Where a piece stands after you rate it. */
+export const stageAfter = (id: string, r: number) => { if (r >= 3) update((d) => ({ stages: { ...d.stages, [id]: r >= 5 ? 'tempo' : r >= 4 ? 'slow' : d.stages[id] ?? 'learning' } })) }
 
 export const Rate = ({ kind, ref_, run, bpm, onDone, fix }: { kind: Kind; ref_: string; run: () => Run; bpm?: [number, number]; onDone?: (rating: number) => void; fix?: string }) => {
   const [rated, setRated] = useState(0)

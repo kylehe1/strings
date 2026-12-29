@@ -24,4 +24,4 @@ const KIND_SKILLS: Partial<Record<Log['kind'], SkillId[]>> = { changes: ['change
 export const skillsOf = (l: Pick<Log, 'kind' | 'ref'>): SkillId[] =>
   exerciseById.get(l.ref)?.skills ?? pieceById.get(l.ref)?.skills ?? KIND_SKILLS[l.kind] ?? []
 export const titleOf = (l: Pick<Log, 'kind' | 'ref'>) =>
-  exerciseById.get(l.ref)?.title ?? pieceById.get(l.ref)?.title ?? lessonById.get(l.ref)?.title ?? l.ref
+  exerciseById.get(l.ref)?.title ?? pieceById.get(l.ref)?.title ?? lessonById.get(l.ref.replace('demo:', ''))?.title ?? l.ref.replace(/:\w+$/, '')

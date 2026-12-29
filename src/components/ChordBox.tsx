@@ -1,34 +1,32 @@
-import { type Voicing, chordMidi, noteIn } from '../lib/chords'
+import { type Voicing, noteIn } from '../lib/chords'
 import { QUALITIES, midiAt } from '../lib/theory'
 import { useStore } from '../store'
 
-/** Vertical chord box: low E on the left for right-handed players, mirrored for left-handed. */
-export const ChordBox = ({ v, w = 128, show = 'fingers' }: { v: Voicing; w?: number; show?: 'fingers' | 'notes' }) => {
+/** Vertical chord box: low E on the left for right-handed players, mirrored for left-handed. `struck` lights the strings being played now. */
+export const ChordBox = ({ v, w = 128, show = 'fingers', struck }: { v: Voicing; w?: number; show?: 'fingers' | 'notes'; struck?: number[] }) => {
   const left = useStore((s) => s.profile.hand === 'left')
   const down = v.frets.filter((f): f is number => !!f)
   const base = Math.max(...down, 0) <= 4 ? 1 : Math.min(...down)
   const X = (s: number) => 24 + (left ? s - 1 : 6 - s) * 16, Y = (f: number) => 26 + (f - base) * 21 + 10.5
-  const formula = QUALITIES[v.quality].formula
-  const lowest = v.frets.findLastIndex((f) => f !== null) + 1
+  const formula = QUALITIES[v.quality].formula, notes = show === 'notes'
   const desc = [6, 5, 4, 3, 2, 1].map((s) => { const f = v.frets[s - 1]; return `string ${s} ${f === null ? 'not played' : f === 0 ? 'open' : `fret ${f} finger ${v.fingers[s - 1]}`}` }).join(', ')
   return (
-    <svg viewBox="0 0 128 142" width={w} height={(w * 142) / 128} role="img" aria-label={`${v.name}, ${v.label}: ${desc}`} fontFamily="var(--mono)">
-      {base === 1 ? <rect x="23" y="23" width="82" height="4" fill="#cfc8b8" /> : <text x="0" y={Y(base) + 4} fontSize="12" fill="#f4f1ea" fontWeight="600">{base}</text>}
-      {[0, 1, 2, 3, 4].map((i) => <line key={i} x1="24" x2="104" y1={26 + i * 21} y2={26 + i * 21} stroke="#77736b" strokeWidth="1.3" />)}
-      {[1, 2, 3, 4, 5, 6].map((s) => <line key={s} x1={X(s)} x2={X(s)} y1="26" y2="110" stroke="#b5ad9b" strokeWidth={0.6 + s * 0.24} />)}
-      {v.barre && <rect x={Math.min(X(v.barre.from), X(v.barre.to)) - 7} y={Y(v.barre.fret) - 7} width={Math.abs(X(v.barre.from) - X(v.barre.to)) + 14} height="14" rx="7" fill="#e9e4d8" />}
+    <svg viewBox="0 0 128 132" width={w} height={(w * 132) / 128} role="img" aria-label={`${v.name}, ${v.label}: ${desc}`} fontFamily="var(--mono)">
+      {base === 1 ? <rect x="23" y="21" width="82" height="5.5" fill="#f4f1ea" /> : <text x={left ? 128 : 0} y={Y(base) + 4} textAnchor={left ? 'end' : 'start'} fontSize="10" fill="#f4f1ea" fontWeight="700">{base}fr</text>}
+      {[0, 1, 2, 3, 4].map((i) => <line key={i} x1="24" x2="104" y1={26 + i * 21} y2={26 + i * 21} stroke="#8f8a80" strokeWidth="1.3" />)}
+      {[1, 2, 3, 4, 5, 6].map((s) => { const hit = struck?.includes(s); return <line key={s} x1={X(s)} x2={X(s)} y1="26" y2="110" stroke={hit ? '#f5a442' : '#d5cebe'} strokeWidth={(hit ? 1.8 : 0.6) + s * 0.24} opacity={struck && !hit ? 0.4 : 1} /> })}
+      {v.barre && <rect x={Math.min(X(v.barre.from), X(v.barre.to)) - 7.5} y={Y(v.barre.fret) - 7.5} width={Math.abs(X(v.barre.from) - X(v.barre.to)) + 15} height="15" rx="7.5" fill="#f4f1ea" />}
       {v.frets.map((f, i) => {
-        const s = i + 1, root = f !== null && noteIn(midiAt(s, f), v.root, formula) === v.root
-        if (f === null) return <text key={s} x={X(s)} y="17" textAnchor="middle" fontSize="12" fill="#aaa69c">×</text>
-        const text = show === 'notes' ? noteIn(midiAt(s, f), v.root, formula) : f ? String(v.fingers[i]) : ''
+        const s = i + 1, name = f === null ? '' : noteIn(midiAt(s, f), v.root, formula), root = notes && name === v.root
+        const text = notes ? name : f ? String(v.fingers[i]) : ''
         return <g key={s}>
-          {f === 0 ? (root ? <rect x={X(s) - 4.5} y="8" width="9" height="9" rx="1.5" fill="none" stroke="#f5a442" strokeWidth="1.6" /> : <circle cx={X(s)} cy="12.5" r="4.5" fill="none" stroke="#e9e4d8" strokeWidth="1.4" />)
-            : root ? <rect x={X(s) - 7.5} y={Y(f) - 7.5} width="15" height="15" rx="3" fill="#f5a442" /> : <circle cx={X(s)} cy={Y(f)} r="7.5" fill="#e9e4d8" />}
-          {f > 0 && <text x={X(s)} y={Y(f) + 3.6} textAnchor="middle" fontSize={text.length > 1 ? 8 : 10} fontWeight="700" fill="#121212">{text}</text>}
-          <text x={X(s)} y="126" textAnchor="middle" fontSize="9" fill={s === lowest ? '#f4f1ea' : '#aaa69c'}>{noteIn(midiAt(s, f), v.root, formula)}</text>
+          {f === null ? <path d={`M${X(s) - 4} 8.5l8 8m0 -8l-8 8`} stroke="#f4f1ea" strokeWidth="1.7" />
+            : f === 0 ? <circle cx={X(s)} cy="12.5" r="4.6" fill="none" stroke={root ? '#f5a442' : '#f4f1ea'} strokeWidth="1.6" />
+              : root ? <rect x={X(s) - 7.5} y={Y(f) - 7.5} width="15" height="15" rx="3" fill="#f5a442" /> : <circle cx={X(s)} cy={Y(f)} r="7.5" fill="#f4f1ea" />}
+          {!!f && <text x={X(s)} y={Y(f) + 3.8} textAnchor="middle" fontSize={text.length > 1 ? 8 : 11} fontWeight="800" fill="#121212">{text}</text>}
+          <text x={X(s)} y="125" textAnchor="middle" fontSize="10" fontWeight="600" fill={struck?.includes(s) ? '#f5a442' : '#bdb8ac'}>{notes ? name : 'eBGDAE'[i]}</text>
         </g>
       })}
-      <title>{chordMidi(v).length} strings</title>
     </svg>
   )
 }

@@ -22,7 +22,7 @@ export const ChangeTrainer = ({ names, onLogged }: { names: string[]; onLogged?:
 
   const stop = (finished = false) => {
     tr.current?.stop(); tr.current = null; silence(group); setOn(false); setBeat(-1)
-    if (finished || now() - began.current > 8) setDone(true)
+    if (finished || now() > began.current) setDone(true)
   }
   const start = async () => {
     try { await wake() } catch (e) { fail(e); return }

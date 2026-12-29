@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
 import { exerciseById, lessonById, pieceById } from '../content/all'
-import { FIRST } from '../content/first'
 import { JAMS } from '../content/jams'
 import { earById } from '../lib/ear'
 import type { Item } from '../lib/planner'
@@ -8,9 +7,8 @@ import { mark, uid, update, useStore } from '../store'
 import { ChangeTrainer } from './ChangeTrainer'
 import { EarTrainer } from './EarTrainer'
 import { FretQuiz, type QuizId } from './FretQuiz'
-import { DemoView } from './Guides'
 import { JamPlayer } from './JamPlayer'
-import { Rate, type Run, saveRun } from './Rate'
+import { Rate, type Run, saveRun, stageAfter } from './Rate'
 import { TabPlayer } from './TabPlayer'
 import { Tuner } from './Tuner'
 import { A, Field, Range, Seg } from './ui'
@@ -32,7 +30,7 @@ export const ExerciseView = ({ id, bpm, big, onDone }: { id: string; bpm?: numbe
 export const PieceView = ({ id, bpm, big, onDone }: { id: string; bpm?: number; big?: boolean; onDone?: () => void }) => {
   const p = pieceById.get(id)!, run = useRef<Run | null>(null), t0 = useMemo(() => performance.now(), [id]) // eslint-disable-line
   return <div className="stack"><p className="dim">{p.about}</p><TabPlayer p={p} startBpm={bpm} big={big} onRun={(r) => { run.current = r }} /><p className="small dim">Watch for: {p.hard}</p>
-    <Rate key={id} kind="piece" ref_={id} bpm={p.bpm} fix={[...lessonById.values()].find((l) => l.piece === id)?.ex[0]} run={() => run.current ?? { sec: Math.min(900, (performance.now() - t0) / 1000), src: 'self' }} onDone={(r) => { if (r >= 3) update((d) => ({ stages: { ...d.stages, [id]: r >= 5 ? 'tempo' : r >= 4 ? 'slow' : d.stages[id] ?? 'learning' } })); onDone?.() }} /></div>
+    <Rate key={id} kind="piece" ref_={id} bpm={p.bpm} fix={[...lessonById.values()].find((l) => l.piece === id)?.ex[0]} run={() => run.current ?? { sec: Math.min(900, (performance.now() - t0) / 1000), src: 'self' }} onDone={(r) => { stageAfter(id, r); onDone?.() }} /></div>
 }
 
 export const Reflect = ({ session, practised, onDone }: { session?: string; practised: string; onDone?: () => void }) => {
@@ -54,8 +52,7 @@ export const Activity = ({ item, practised, session }: { item: Item; practised: 
   const [quiz, setQuiz] = useState<QuizId>('find'), jam = useMemo(() => JAMS.find((j) => j.id === item.ref), [item.ref])
   const jamRun = useRef<Run | null>(null), style = useStore((s) => s.profile.guitar)
   switch (item.kind) {
-    case 'first': { const f = FIRST.find((x) => x.id === item.ref)!; return <div className="stack-l"><ol className="steps" style={{ fontSize: '1.08rem' }}>{f.steps.map((s) => <li key={s}><span>{s}</span></li>)}</ol>{f.tuner && <Tuner small />}{f.ex && <TabPlayer p={{ ...exerciseById.get(f.ex)!, tab: exerciseById.get(f.ex)!.tab! }} onRun={(r) => saveRun('exercise', f.ex!, r)} big />}{f.piece && <PieceView id={f.piece} big />}{f.demo && <details open={!f.ex}><summary>Show me</summary><DemoView d={f.demo} /></details>}{f.id === 'f-reflect' && <Reflect session={session} practised={practised} />}</div> }
-    case 'tune': return <div className="stack-l"><Tuner small /><p className="note">Before you start: feet flat, shoulders down, neck held up without your fretting hand.{/tremolo|float/i.test(style) ? ' With your tremolo, go round the strings twice.' : ''}</p></div>
+    case 'tune': return <div className="stack-l"><Tuner small />{/tremolo|float/i.test(style) && <p className="note">With your tremolo, go round the strings twice.</p>}</div>
     case 'exercise': return exerciseById.has(item.ref) ? <ExerciseView id={item.ref} bpm={item.bpm} big /> : null
     case 'piece': return pieceById.has(item.ref) ? <PieceView id={item.ref} bpm={item.bpm} big /> : null
     case 'changes': return <ChangeTrainer names={item.ref.split('>')} />
@@ -65,7 +62,7 @@ export const Activity = ({ item, practised, session }: { item: Item; practised: 
     case 'free': return <div className="stack"><p className="dim">No instructions. Noodle, replay an old riff, chase a sound. If something nice appears, record it.</p><div className="row"><A className="btn" href="/journal?tab=recordings">Record</A><A className="btn" href="/jam">Backing tracks</A></div></div>
     case 'break': return <div className="stack"><ul className="stack-s"><li>Put the guitar down.</li><li>Let both arms hang and shake them loosely.</li><li>Open and close your hands slowly, without stretching hard.</li><li>Look at something far away.</li></ul><p className="small dim">If anything hurts, tingles or is numb, that is the end of today’s session.</p></div>
     case 'reflect': return <Reflect session={session} practised={practised} />
-    case 'lesson': return null
+    case 'play': case 'lesson': return null
   }
 }
 const Improvised = () => { const [v, set] = useState(''); return <div className="stack-s"><h3>Did you improvise?</h3><Seg label="Did you improvise?" value={v} onChange={(x) => { set(x); if (x === 'yes') mark('improvise') }} options={[['yes', 'Yes, made something up'], ['no', 'Just listened or strummed']] as const} /></div> }

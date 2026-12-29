@@ -61,7 +61,7 @@ export function ChordsPage({ query }: { query: URLSearchParams }) {
 }
 
 export function ScalesPage({ query }: { query: URLSearchParams }) {
-  const [pc, setPc] = useState(9), [id, setId] = useState(query.get('s') ?? 'minor-pent'), [pos, setPos] = useState(5), [pat, setPat] = useState('up'), [deg, setDeg] = useState(true), [seed, setSeed] = useState(1), [iv, setIv] = useState(2), [only, setOnly] = useState(0), frets = useStore((s) => s.profile.frets), run = useRef<Run | null>(null)
+  const [pc, setPc] = useState(9), [id, setId] = useState(query.get('s') ?? 'minor-pent'), [pos, setPos] = useState(5), [pat, setPat] = useState('up'), [deg, setDeg] = useState(true), [seed, setSeed] = useState(1), [iv, setIv] = useState(2), [only, setOnly] = useState(0), frets = useStore((s) => s.profile.frets), run = useRef<Run | null>(null), t0 = useMemo(() => performance.now(), [id, pat]) // eslint-disable-line
   const sc = SCALES.find((s) => s.id === id) ?? SCALES[0], root = rootFor(pc, sc.formula), notes = positionNotes(root, sc.formula, pos, only ? [only] : undefined), tab = useMemo(() => patternTab(notes, pat, pcOf(root), iv, seed), [root, id, pos, pat, iv, seed, only]) // eslint-disable-line
   const marks: Mark[] = places((m) => !!degreeOf(m, root, sc.formula), 0, frets).map((p) => { const d = degreeOf(p.midi, root, sc.formula)!, inPos = notes.some((n) => n.s === p.s && n.f === p.f); return { s: p.s, f: p.f, label: deg ? prettyDegree(d) : spell(root, d), role: !inPos ? 'dim' : d === '1' ? 'root' : 'tone' } })
   const seven = sc.formula.length === 7 && ['major', 'minor'].includes(sc.id), jam = JAMS.find((j) => j.scale === sc.id) ?? JAMS[0], third = mod(pc + (sc.formula.includes('b3') ? 3 : 9), 12)
@@ -74,7 +74,7 @@ export function ScalesPage({ query }: { query: URLSearchParams }) {
       <div className="half">{pat === 'interval' && <Select label="Interval, in scale steps" value={iv} onChange={setIv} options={[[1, 'Seconds'], [2, 'Thirds'], [3, 'Fourths'], [4, 'Fifths'], [5, 'Sixths']]} />}<Select label="Restrict to" value={only} onChange={setOnly} options={[[0, 'All strings'], ...STRINGS.map((s) => [s, `String ${s}`] as [number, string])]} /></div>
       <p className="dim">{PATTERNS.find((p) => p[0] === pat)![2]}</p>
       {tab ? <TabPlayer p={{ id: `scale-${sc.id}-${root}-${pos}-${pat}-${iv}-${only}-${seed}`, title: `${root} ${sc.name}, ${pat}`, tab, pos: Math.max(1, pos), bpm: [60, 120] }} onRun={(r) => { run.current = r }} /> : <p className="dim">Too few notes here. Choose all strings or another position.</p>}
-      <Rate key={`${id}${pat}`} kind="scale" ref_={`${sc.id}:${pat}`} bpm={[60, 120]} run={() => run.current ?? { sec: 60, src: 'self' }} />
+      <Rate key={`${id}${pat}`} kind="scale" ref_={`${sc.id}:${pat}`} bpm={[60, 120]} run={() => run.current ?? { sec: Math.min(900, (performance.now() - t0) / 1000), src: 'self' }} />
       <div className="note"><h3>Now make music</h3><p>{IMPROV[(seed + pos) % IMPROV.length]}</p><A className="btn" style={{ marginTop: '0.6rem' }} href={`/jam/${jam.id}`}>Backing track: {jam.title}</A></div></section>
   </div>
 }
