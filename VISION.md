@@ -10,7 +10,7 @@ Kyle played violin for about 15 years and then picked up an electric guitar. Mos
 
 ## The goal
 
-Take Kyle from zero guitar experience to a comfortable, independent intermediate player. Every day he should be able to open it, pick up the guitar and know exactly what to play.
+Take Kyle from zero guitar experience to a comfortable, independent intermediate player. Every day should be as easy as opening it, picking up the guitar and knowing exactly what to play.
 
 ## What matters most
 
